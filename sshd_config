@@ -1,14 +1,27 @@
 Port 2222
 HostKey /keys/host
 AllowUsers devops
+
+# Only certificates signed by the mounted CA for principal "devops".
 PermitRootLogin no
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 AuthenticationMethods publickey
 AuthorizedKeysFile none
 TrustedUserCAKeys /trust/ca.pub
+UsePAM no
+
 DisableForwarding yes
 PermitTunnel no
 PermitUserRC no
-UsePAM no
+PermitUserEnvironment no
+
+# Shell access can already copy files (scp -O, cat), so SFTP grants nothing new.
+Subsystem sftp internal-sftp
+
+# Behind a gateway or Docker NAT all clients share one address. The default
+# penalties would let one client's failures lock out everyone, and there is no
+# password to guess.
+PerSourcePenalties no
+
 LogLevel VERBOSE

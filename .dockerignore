@@ -1,6 +1,8 @@
+# Allowlist: nothing enters the build context unless named here.
 *
 !Dockerfile
 !sshd_config
 !diag
 !start
-!AGENTS.md
+!healthcheck
+!docs/runtime-agent.md

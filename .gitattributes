@@ -1,0 +1,3 @@
+# Everything here ends up in, or runs against, a Linux image. A CRLF shebang
+# breaks the entrypoint, so force LF whatever core.autocrlf says.
+* text=auto eol=lf

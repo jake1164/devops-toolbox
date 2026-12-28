@@ -1,13 +1,36 @@
 #!/bin/sh
 set -eu
 umask 077
-ssh-keygen -lf /trust/ca.pub >/dev/null
+
+ca=/trust/ca.pub
+fail() { echo "start: $*" >&2; exit 1; }
+
+# root has no DAC_OVERRIDE here, so file modes matter.
+[ -f "$ca" ] || fail "$ca is missing or not a file. Mount the SSH user CA public key there."
+[ -r "$ca" ] || fail "$ca is not readable. Make it world readable (chmod 644)."
+if grep -q 'PRIVATE KEY' "$ca"; then
+    fail "$ca contains a PRIVATE key. Mount only the public key, and replace this CA if it was exposed."
+fi
+ssh-keygen -lf "$ca" >/dev/null 2>&1 || fail "$ca is not a valid SSH public key."
+
+procs=${TOOLBOX_USER_PROCS:-384}
+case $procs in
+    ''|0*|*[!0-9]*) fail "TOOLBOX_USER_PROCS must be a positive whole number." ;;
+esac
+echo "$procs" > /run/toolbox-user-procs
+chmod 644 /run/toolbox-user-procs
+
 mkdir -p /run/sshd
 chmod 755 /run/sshd
 chmod 700 /keys
 if [ ! -f /keys/host ]; then
-    ssh-keygen -q -t ed25519 -N '' -f /keys/host
+    # Rename into place so an interrupted start cannot leave a partial key.
+    rm -f /keys/new /keys/new.pub
+    ssh-keygen -q -t ed25519 -N '' -C devops-toolbox -f /keys/new
+    mv /keys/new.pub /keys/host.pub
+    mv /keys/new /keys/host
 fi
+
 /usr/sbin/sshd -t
 umask 027
 exec /usr/sbin/sshd -D -e
