@@ -4,45 +4,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-28
+
+First public release: a restricted SSH workspace for reading diagnostic files that you supply. It does not collect data from the host or from Docker. See the [known limitations](docs/deployment.md#known-limitations).
+
 ### Added
 
-- SSH workspace that accepts only certificates, for the unprivileged `devops` user.
-- Tools for searching logs, querying databases and inspecting a network.
+- SSH access for the unprivileged `devops` user, using certificates only. SFTP and current `scp` clients work.
 - `diag` command that reads operator-supplied snapshots and logs from a read-only mount. It reports the source, modification time, age and staleness of the data, supports `--tail`, `--max-age` and `--json`, and returns distinct exit codes.
 - `diag guide`, which prints instructions for AI agents.
+- Tools for searching logs, querying databases and inspecting a network, on a Debian 13 base image pinned by digest.
+- Compose file with a loopback-only port, persistent host keys, automatic restart and log rotation. Limits, ports, paths and the restart policy can be set in `.env`.
 - Container health check that verifies the SSH host key.
-- Process limit for the `devops` user (`TOOLBOX_USER_PROCS`), shared by all shell sessions, so that a runaway session cannot stop others from logging in.
-- Support for Docker Engine 24.0.2 and Compose 2.14.2, tested in CI.
-- SFTP, so that current `scp` clients work.
-- `fd` command name for Debian's `fdfind`.
-- Settings for limits, ports, paths and restart policy through `.env`.
-- OCI image labels, an SBOM and signed build provenance for releases.
-- Vulnerability scanning on every build and weekly.
-- Test suites for the container, `diag`, line endings and release rules.
-- Dependabot updates for the base image and GitHub Actions.
-
-### Changed
-
-- Moved the base image from Debian 12 to Debian 13, pinned by digest.
-- The container restarts automatically unless stopped, and its logs are rotated.
-- `diag` prints a header before the data and escapes control characters. Unknown arguments are errors.
-- Releases are refused when the version is already published, when the commit is not on `main`, or when GHCR gives an unclear answer. The published image is the exact image that passed the tests.
-- Separated the instructions for repository development from those for agents inside the container.
-
-### Removed
-
-- FFmpeg, `wget`, `pip` and `venv`.
-
-### Fixed
-
-- Images built from a Windows checkout failed to start because of CRLF line endings.
+- Support for Docker Engine 24.0.2 and Compose 2.14.2 or newer, on amd64.
+- OCI image labels, and signed build provenance and SBOM attestations for each release.
 
 ### Security
 
-- The container drops all Linux capabilities except the five that `sshd` needs.
-- Removed setuid and setgid bits from every file in the image.
+- Read-only root filesystem, `no-new-privileges`, no setuid or setgid files, and only the five Linux capabilities that `sshd` needs.
+- No root login, passwords, `authorized_keys`, forwarding or tunnels.
+- Limits on CPU, memory, temporary storage and processes. A separate process limit for the `devops` user, shared by all shell sessions, keeps a runaway session from blocking new logins.
 - Startup fails with a clear message when the CA file is missing, malformed or a private key.
-- `diag` does not follow symbolic links and refuses anything but regular files.
-- Turned off OpenSSH's per-source penalties, which would let one client behind a gateway lock out all the others.
+- `diag` does not follow symbolic links, refuses anything but regular files, and escapes control characters.
+- OpenSSH's per-source penalties are off, because they would let one client behind a gateway lock out all the others.
+- Only a new stable version tag on `main` can publish. The published image is the exact image that passed the tests, and existing versions are never replaced.
 
-[Unreleased]: https://github.com/jake1164/devops-toolbox/commits/main
+[Unreleased]: https://github.com/jake1164/devops-toolbox/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/jake1164/devops-toolbox/releases/tag/v0.1.0
