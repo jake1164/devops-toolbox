@@ -1,0 +1,19 @@
+services:
+  toolbox:
+    image: devops-toolbox:local
+    build: .
+    ports: ["127.0.0.1:2222:2222"]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cpus: 4
+    mem_limit: 2g
+    pids_limit: 512
+    tmpfs:
+      - /run:size=16m,mode=755
+      - /tmp:size=1g,mode=1777,nosuid,nodev
+    volumes:
+      - hostkeys:/keys
+      - ./local/ca.pub:/trust/ca.pub:ro
+      - ./local/exports:/diagnostics:ro
+volumes:
+  hostkeys:

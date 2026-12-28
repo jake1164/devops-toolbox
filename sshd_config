@@ -1,0 +1,14 @@
+Port 2222
+HostKey /keys/host
+AllowUsers devops
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+AuthenticationMethods publickey
+AuthorizedKeysFile none
+TrustedUserCAKeys /trust/ca.pub
+DisableForwarding yes
+PermitTunnel no
+PermitUserRC no
+UsePAM no
+LogLevel VERBOSE

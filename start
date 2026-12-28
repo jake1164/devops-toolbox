@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+umask 077
+ssh-keygen -lf /trust/ca.pub >/dev/null
+mkdir -p /run/sshd
+chmod 755 /run/sshd
+chmod 700 /keys
+if [ ! -f /keys/host ]; then
+    ssh-keygen -q -t ed25519 -N '' -f /keys/host
+fi
+/usr/sbin/sshd -t
+umask 027
+exec /usr/sbin/sshd -D -e

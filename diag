@@ -1,0 +1,11 @@
+#!/bin/bash
+set -eu
+cd /diagnostics
+case "${1:-help}" in
+  logs)
+    [[ ${2:-} =~ ^[a-zA-Z0-9_-]+$ ]] || exit 2
+    tail -n 200 -- "logs/$2.log" ;;
+  status|stats|containers|disk|health|mounts)
+    cat -- "$1.txt" ;;
+  *) echo 'diag logs SERVICE | status | stats | containers | disk | health | mounts' ;;
+esac
