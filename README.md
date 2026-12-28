@@ -16,6 +16,19 @@ The sample listens on loopback. Before remote use, configure gateway-only ingres
 
 Every session shares the devops UID and temporary storage. Keep admin credentials out. The daemon starts as root to switch identities. The login has no sudo. Only export sanitized regular files from a trusted producer. Everything under /diagnostics is visible. No collector is bundled. Supply status.txt, stats.txt, containers.txt, disk.txt, health.txt or mounts.txt for the corresponding diag commands. Logs show the last 200 lines of logs/SERVICE.log.
 
-## Release
+## Releases
 
-Run bash smoke.sh only on a disposable checkout with Docker Compose and port 2222 available. CI tests unsigned key rejection and signed login. Push a vMAJOR.MINOR.PATCH tag to publish the tested amd64 image to GHCR. Check package visibility separately. Keep deployment overrides outside the public repository and pin the deployed image by digest.
+Track changes in [CHANGELOG.md](CHANGELOG.md) under **Unreleased**. Before tagging, move those entries under a dated heading such as `## v0.1.0 - YYYY-MM-DD`, add a fresh Unreleased section, and commit the change.
+
+Pull requests and pushes to main run the Docker smoke test without publishing. Run `bash smoke.sh` locally only in a disposable checkout with Docker Compose and port 2222 available.
+
+To release a tested commit, create and push a new stable version tag. For example, for the first release:
+
+```sh
+git tag -a v0.1.0 -m "Release v0.1.0"
+git push origin refs/tags/v0.1.0
+```
+
+The release job builds and tests the tagged revision, then pushes that same amd64 image as `ghcr.io/jake1164/devops-toolbox:v0.1.0`. Only new vMAJOR.MINOR.PATCH tags qualify. No latest, branch, prerelease, or SHA tags are published. Use a new version for fixes.
+
+Check GHCR package visibility after the first release. Keep deployment overrides private and pin production images by digest.
