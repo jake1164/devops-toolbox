@@ -13,11 +13,24 @@ COMPOSE_SHA256=${COMPOSE_SHA256-d056a8330a01f22c249b9fa03ad0d5be889b79b648cad43c
 
 name="toolbox-engine-$$-$RANDOM"
 trap 'docker rm -f -v "$name" >/dev/null 2>&1 || true' EXIT
-docker run -d --privileged --name "$name" -e DOCKER_TLS_CERTDIR= "$ENGINE" >/dev/null
+# This engine image defaults to legacy iptables, which newer kernels may not load.
+docker run -d --privileged --name "$name" -e DOCKER_TLS_CERTDIR= --entrypoint sh "$ENGINE" -c '
+  if ! iptables -t nat -L -n >/dev/null 2>&1; then
+    echo "legacy iptables unavailable, using nftables"
+    for t in iptables ip6tables; do ln -sf "$(command -v $t-nft)" "$(command -v $t)"; done
+  fi
+  exec dockerd-entrypoint.sh dockerd' >/dev/null
+ready=
 for _ in {1..60}; do
-  if docker exec "$name" docker info >/dev/null 2>&1; then break; fi
+  if docker exec "$name" docker info >/dev/null 2>&1; then ready=1; break; fi
   sleep 1
 done
+if [ -z "$ready" ]; then
+  echo "the old engine did not start:" >&2
+  docker logs --tail 40 "$name" >&2
+  exit 1
+fi
+docker logs "$name" 2>&1 | grep '^legacy iptables' || true
 docker exec "$name" apk add -q bash coreutils curl openssh-client
 if [ -n "$COMPOSE" ]; then
   docker exec "$name" sh -euc '
