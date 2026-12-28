@@ -1,0 +1,4 @@
+#!/bin/sh
+# Healthy means sshd completes a key exchange and presents the persisted host key.
+offered=$(ssh-keyscan -T 5 -p 2222 -t ed25519 127.0.0.1 2>/dev/null | grep '^\[' | cut -d' ' -f2,3)
+[ -n "$offered" ] && [ "$offered" = "$(cut -d' ' -f1,2 /keys/host.pub)" ]

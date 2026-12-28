@@ -1,34 +1,117 @@
 # DevOps Toolbox
 
-A Debian SSH workspace for reviewing selected logs and snapshots. Includes ripgrep, jq, Python, lnav, tmux, database clients and ffprobe. No Docker daemon access is needed.
+A small Debian container that gives people and AI agents an SSH workspace for reading diagnostic data, without giving them access to the host or to Docker.
 
-## Local pilot
+**It reads files that you supply. It does not collect anything.** You export logs and snapshots to a directory, and the container mounts that directory read-only. There is no live view of your containers.
 
-1. Create local/exports/logs and put a sanitized demo.log there. The container user (20000:20000) needs read access.
-2. Copy a trusted SSH user CA **public** key to local/ca.pub. Keep all private keys outside the project.
-3. Run `docker compose up -d --build`. Verify the host fingerprint with `docker compose exec toolbox ssh-keygen -lf /keys/host.pub`.
-4. Connect with `ssh -p 2222 -i /path/to/client devops@127.0.0.1` using a matching client-cert.pub signed for principal devops. Run `diag logs demo`.
-5. Stop with `docker compose down`. Retain the hostkeys volume for subsequent starts.
-
-## Boundaries
-
-The sample listens on loopback. Before remote use, configure gateway-only ingress and outbound firewall rules separately. The sample allows outbound connections. Disable direct access if session recording through a PAM gateway is required. Verify the gateway CA and principal before use. Host SSH remains independent.
-
-Every session shares the devops UID and temporary storage. Keep admin credentials out. The daemon starts as root to switch identities. The login has no sudo. Only export sanitized regular files from a trusted producer. Everything under /diagnostics is visible. No collector is bundled. Supply status.txt, stats.txt, containers.txt, disk.txt, health.txt or mounts.txt for the corresponding diag commands. Logs show the last 200 lines of logs/SERVICE.log.
-
-## Releases
-
-Track changes in [CHANGELOG.md](CHANGELOG.md) under **Unreleased**. Before tagging, move those entries under a dated heading such as `## v0.1.0 - YYYY-MM-DD`, add a fresh Unreleased section, and commit the change.
-
-Pull requests and pushes to main run the Docker smoke test without publishing. Run `bash smoke.sh` locally only in a disposable checkout with Docker Compose and port 2222 available.
-
-To release a tested commit, create and push a new stable version tag. For example, for the first release:
-
-```sh
-git tag -a v0.1.0 -m "Release v0.1.0"
-git push origin refs/tags/v0.1.0
+```mermaid
+flowchart LR
+  A[Person or agent] -->|SSH certificate| T[Toolbox: diag, rg, jq, lnav]
+  E[Your export job] -->|sanitized files| D[(Export directory)]
+  D -->|read-only mount| T
 ```
 
-The release job builds and tests the tagged revision, then pushes that same amd64 image as `ghcr.io/jake1164/devops-toolbox:v0.1.0`. Only new vMAJOR.MINOR.PATCH tags qualify. No latest, branch, prerelease, or SHA tags are published. Use a new version for fixes.
+| Document | Contents |
+|---|---|
+| [Deployment](docs/deployment.md) | Infisical, network rules, security boundaries, upgrades, troubleshooting |
+| [Releasing](docs/releasing.md) | Release steps, verification, scan policy, GitHub settings |
+| [Agent guide](docs/runtime-agent.md) | Instructions for agents inside the container |
+| [Changelog](CHANGELOG.md) | Changes by version |
 
-Check GHCR package visibility after the first release. Keep deployment overrides private and pin production images by digest.
+## Quick start
+
+You need Docker Engine 24.0.2 or newer with Compose 2.14.2 or newer ([details](docs/deployment.md#requirements)) and an SSH user CA. To make a CA for a local trial:
+
+```sh
+mkdir -p local/exports/logs
+ssh-keygen -t ed25519 -N '' -C trial-ca -f ~/toolbox-trial-ca
+ssh-keygen -t ed25519 -N '' -f ~/toolbox-trial
+ssh-keygen -s ~/toolbox-trial-ca -I trial -n devops -V +1h ~/toolbox-trial.pub
+cp ~/toolbox-trial-ca.pub local/ca.pub
+echo "hello from the demo log" > local/exports/logs/demo.log
+chmod -R a+rX local
+```
+
+Start the container and note the host key fingerprint, so you can compare it on first connection:
+
+```sh
+docker compose up -d --build
+docker compose exec toolbox ssh-keygen -lf /keys/host.pub
+ssh -p 2222 -i ~/toolbox-trial devops@127.0.0.1 diag logs demo
+```
+
+`docker compose down` stops it and keeps the host key. Adding `-v` deletes the host key too.
+
+## Diagnostic commands
+
+| Command | Reads |
+|---|---|
+| `diag status`, `containers`, `stats`, `disk`, `health`, `mounts` | `/diagnostics/NAME.txt` |
+| `diag logs` | Lists the logs in `/diagnostics/logs` |
+| `diag logs SERVICE [--tail N]` | `/diagnostics/logs/SERVICE.log` |
+| `diag guide` | The agent guide |
+
+```console
+$ diag logs web --tail 2
+# source: /diagnostics/logs/web.log
+# modified: 2026-01-01T12:00:00Z
+# age_seconds: 42
+# max_age_seconds: 900
+# stale: false
+# truncated: true
+---
+GET /health 200
+GET / 200
+```
+
+- Data older than 15 minutes is marked stale. Change that with `--max-age SECONDS`.
+- Stale data still exits 0, with a warning on stderr. Other exit codes are 2 for usage, 3 for missing data, and 4 for refused or unreadable files.
+- `--json` returns one JSON object, including for errors.
+- `--since` is not supported and returns an error.
+- Symbolic links are refused, so export regular files.
+
+## Included tools
+
+- **Search and text:** ripgrep, fd, jq, yq, gawk, lnav, less, tree, file
+- **Network:** curl, dig, ip, ss, nc, traceroute, openssl
+- **Databases:** psql, mariadb, sqlite3
+- **System:** ps, htop, lsof, iostat (these see the container or the kernel, not other containers)
+- **Workspace:** python3, git, tmux, nano, vi, rsync, zip, unzip
+
+`yq` is Debian's package of [kislyuk/yq](https://github.com/kislyuk/yq), which uses jq syntax. It is not mikefarah/yq. `pip` and `venv` are left out because sessions have no lasting writable space; to add Python packages, build your own image on top of this one.
+
+## Configuration
+
+Set these in a `.env` file next to `compose.yaml`, or use `compose.override.yaml` for anything else. Git ignores both.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `TOOLBOX_IMAGE` | `devops-toolbox:local` | Image to run |
+| `TOOLBOX_BIND`, `TOOLBOX_PORT` | `127.0.0.1`, `2222` | Listening address and port |
+| `TOOLBOX_CA_FILE` | `./local/ca.pub` | SSH user CA **public** key, readable by everyone |
+| `TOOLBOX_DIAGNOSTICS` | `./local/exports` | Exported data, readable by UID 20000 |
+| `TOOLBOX_CPUS`, `TOOLBOX_MEMORY` | `4`, `2g` | CPU and memory limits. The CPU value cannot exceed the host's CPU count; `0` turns that limit off |
+| `TOOLBOX_TMP_SIZE` | `1g` | Size of `/tmp`, which counts towards memory |
+| `TOOLBOX_PIDS` | `512` | Process limit for the container |
+| `TOOLBOX_USER_PROCS` | `384` | Process limit shared by all shell sessions; keep it below `TOOLBOX_PIDS` ([details](docs/deployment.md#process-limits)) |
+| `TOOLBOX_RESTART` | `unless-stopped` | Restart policy |
+
+The limits are ceilings, not reservations. The image is about 550 MB and is built for amd64 only.
+
+## Development
+
+```sh
+docker compose build     # build
+tests/repo.sh            # line endings and release rules
+tests/run.sh             # build a throwaway image and test it
+tests/run.sh auth diag   # run selected groups
+IMAGE=devops-toolbox:local tests/engine24.sh  # same tests on Docker Engine 24
+```
+
+The tests use temporary keys, a random port and uniquely named resources, and remove only what they created. They are written for Linux, macOS and Git Bash on Windows, and have been run on Linux and Windows. `tests/engine24.sh` starts a privileged container to run the old engine, and needs an amd64 machine.
+
+If you cloned on Windows before `.gitattributes` was added, clone again, so that your files have LF line endings.
+
+## License
+
+[MIT](LICENSE)

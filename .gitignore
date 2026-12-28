@@ -1,5 +1,15 @@
+# Private deployment configuration and exported data
 local/
 .env*
+compose.override*
+
+# Keys and certificates
 *.pem
 *.key
-compose.override*
+*.pub
+id_*
+
+# Scan and build output
+*.tar
+*.sarif
+sbom*.json

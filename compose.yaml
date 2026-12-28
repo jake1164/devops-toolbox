@@ -1,19 +1,30 @@
+# Override any value from a private .env or compose.override.yaml (both ignored by Git).
 services:
   toolbox:
-    image: devops-toolbox:local
+    image: ${TOOLBOX_IMAGE:-devops-toolbox:local}
     build: .
-    ports: ["127.0.0.1:2222:2222"]
+    restart: ${TOOLBOX_RESTART:-unless-stopped}
+    ports: ["${TOOLBOX_BIND:-127.0.0.1}:${TOOLBOX_PORT:-2222}:2222"]
+    environment:
+      TOOLBOX_USER_PROCS: ${TOOLBOX_USER_PROCS:-384}
     read_only: true
     security_opt: ["no-new-privileges:true"]
-    cpus: 4
-    mem_limit: 2g
-    pids_limit: 512
+    cap_drop: [ALL]
+    # Tested minimum. SETUID, SETGID and SYS_CHROOT let sshd drop privileges;
+    # terminals also need CHOWN (PTY owner) and AUDIT_WRITE (login record).
+    cap_add: [SETUID, SETGID, SYS_CHROOT, CHOWN, AUDIT_WRITE]
+    cpus: ${TOOLBOX_CPUS:-4}
+    mem_limit: ${TOOLBOX_MEMORY:-2g}
+    pids_limit: ${TOOLBOX_PIDS:-512}
     tmpfs:
-      - /run:size=16m,mode=755
-      - /tmp:size=1g,mode=1777,nosuid,nodev
+      - /run:size=16m,mode=755,nosuid,nodev,noexec
+      - /tmp:size=${TOOLBOX_TMP_SIZE:-1g},mode=1777,nosuid,nodev,noexec
     volumes:
       - hostkeys:/keys
-      - ./local/ca.pub:/trust/ca.pub:ro
-      - ./local/exports:/diagnostics:ro
+      - ${TOOLBOX_CA_FILE:-./local/ca.pub}:/trust/ca.pub:ro
+      - ${TOOLBOX_DIAGNOSTICS:-./local/exports}:/diagnostics:ro
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
 volumes:
   hostkeys:
