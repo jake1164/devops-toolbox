@@ -34,6 +34,7 @@ Each result reports `modified`, `age_seconds` and `stale`. The time is when the 
 ## Limits
 
 - `ps`, `htop`, `lsof` and `ss` show this container. `free`, `iostat` and `/proc` may show the whole host or VM. Neither shows another container's health.
+- All sessions share one process limit. `fork: Resource temporarily unavailable` means it is reached, possibly by another session.
 - Other sessions run as the same user. Do not kill processes or delete files you did not create.
 - Processes can outlive your SSH session. Stop what you start.
 - `yq` is the Python version (kislyuk/yq) and takes jq syntax, not mikefarah/yq syntax.

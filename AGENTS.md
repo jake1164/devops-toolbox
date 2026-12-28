@@ -9,4 +9,6 @@ These instructions are for changing the project. Instructions for agents working
 - `.dockerignore` is an allowlist. New image files must be added to it.
 - Pin GitHub Actions to a commit SHA with a version comment.
 - This repository is public. Use synthetic data and generic names. Never commit keys, certificates, hostnames, addresses or exported logs. Private configuration belongs in `local/`, `.env` or `compose.override.yaml`, which Git ignores.
+- Deployment must work on Docker Engine 24.0.2 with Compose 2.14.2. CI tests this with `tests/engine24.sh`.
+- In tests, use the helpers in `tests/lib.sh`. Do not hide a command's failure with `|| true` when its result matters.
 - Record user-visible changes under **Unreleased** in `CHANGELOG.md`. Do not tag or publish unless asked.

@@ -17,7 +17,8 @@ RUN apt-get update \
  && find / -xdev -type f -perm /6000 -exec chmod a-s {} + \
  && groupadd -g 20000 devops && useradd -u 20000 -g devops -m -s /bin/bash -p '*' devops \
  && mkdir -p /keys /diagnostics /trust /usr/local/share/devops-toolbox \
- # Debian's bash reads this file for SSH commands as well as interactive shells.
+ # Debian's bash reads this file for SSH commands as well as interactive shells, so
+ # every shell session gets the limit. SFTP does not start a shell.
  && sed -i '1i [ -r /run/toolbox-user-procs ] && read -r n < /run/toolbox-user-procs && ulimit -u "$n" 2>/dev/null; unset n' /etc/bash.bashrc
 
 COPY --chown=root:root --chmod=644 sshd_config /etc/ssh/sshd_config
@@ -29,7 +30,9 @@ RUN ! grep -l "$(printf '\r')" /usr/local/bin/start /usr/local/bin/diag /usr/loc
  && ln -s /usr/local/share/devops-toolbox/runtime-agent.md /home/devops/AGENTS.md
 
 EXPOSE 2222
-HEALTHCHECK --interval=60s --timeout=10s --start-period=15s --start-interval=2s CMD ["/usr/local/bin/healthcheck"]
+# No --start-interval: it needs Engine 25 to build. Older engines run the first
+# probe after one full interval, so the interval is also the time to "healthy".
+HEALTHCHECK --interval=30s --timeout=10s --start-period=15s CMD ["/usr/local/bin/healthcheck"]
 ENTRYPOINT ["/usr/local/bin/start"]
 
 # Last, so that metadata changes do not invalidate the package layer.

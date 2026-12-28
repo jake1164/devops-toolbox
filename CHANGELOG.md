@@ -11,7 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `diag` command that reads operator-supplied snapshots and logs from a read-only mount. It reports the source, modification time, age and staleness of the data, supports `--tail`, `--max-age` and `--json`, and returns distinct exit codes.
 - `diag guide`, which prints instructions for AI agents.
 - Container health check that verifies the SSH host key.
-- Limit on processes per session user (`TOOLBOX_USER_PROCS`), so that a runaway session cannot stop others from logging in.
+- Process limit for the `devops` user (`TOOLBOX_USER_PROCS`), shared by all shell sessions, so that a runaway session cannot stop others from logging in.
+- Support for Docker Engine 24.0.2 and Compose 2.14.2, tested in CI.
 - SFTP, so that current `scp` clients work.
 - `fd` command name for Debian's `fdfind`.
 - Settings for limits, ports, paths and restart policy through `.env`.

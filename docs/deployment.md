@@ -1,5 +1,28 @@
 # Deployment
 
+## Requirements
+
+| | Minimum | Notes |
+|---|---|---|
+| **To run** the published image | Docker Engine 24.0.2, Compose 2.14.2, amd64 | Older Compose versions may start the container but ignore the CPU limit without a warning. Versions 2.5.1 to 2.12.2 did in our tests |
+| **To build** the image | The same, with BuildKit (`docker buildx`) | The legacy builder fails on `COPY --chmod`. Building is not needed to deploy |
+
+CI runs the full container test suite on the current engine and on Engine 24.0.2 with Compose 2.14.2. The suite has also been run by hand on Engine 24.0.2 with Compose 2.19.1 and on Engine 28.5.2.
+
+Those tests use the official Docker engine on a current Linux kernel. They do not cover a NAS vendor's own engine build, kernel or user interface.
+
+### Synology and other NAS systems
+
+**This has not been tested on a Synology NAS.** Check these points on the device:
+
+- **CPU limit.** Users report that some Synology kernels reject CPU limits with `NanoCPUs can not be set`, and the container is not created. If you see that, set `TOOLBOX_CPUS=0`. The memory and process limits stay in place.
+- **Fewer than four CPUs.** Docker refuses a limit above the host's CPU count (`Range of CPUs is from...`). Set `TOOLBOX_CPUS` to the number of CPUs or lower.
+- **Process limit.** Read the warnings from `docker compose up`. If the kernel does not support `pids_limit`, only `TOOLBOX_USER_PROCS` limits processes.
+- **Image only.** To make sure the NAS never tries to build, delete the `build: .` line from your private copy of `compose.yaml` and set `TOOLBOX_IMAGE`.
+- **Confirm the result** with `docker inspect CONTAINER`: look at `NanoCpus`, `Memory`, `PidsLimit`, `CapDrop`, `ReadonlyRootfs` and `SecurityOpt` under `HostConfig`.
+
+A new container takes about 30 seconds to show `healthy` on Engine 24, because older engines wait a full interval before the first check. SSH is ready sooner.
+
 ## SSH certificates
 
 The server accepts a login only when all of these are true:
@@ -50,6 +73,39 @@ Running the image without the supplied `compose.yaml` loses the controls it sets
 - **Sanitized exports.** Everything under `/diagnostics` is visible to every session and may be sent to a cloud model. Remove secrets and personal data before export. Environment variables and full `docker inspect` output often contain secrets.
 - **Private configuration.** Keep addresses, hostnames and paths in `.env`, `compose.override.yaml` or `local/`. Git ignores them, and the `.dockerignore` allowlist keeps them out of the image.
 
+## Process limits
+
+Two separate limits apply:
+
+| | `TOOLBOX_PIDS` (512) | `TOOLBOX_USER_PROCS` (384) |
+|---|---|---|
+| Counts | Every process and thread in the container, including `sshd` | Every process and thread of UID 20000 |
+| Enforced by | The container's cgroup | `ulimit -u` (`RLIMIT_NPROC`), set when Bash starts |
+| Scope | This container | All sessions together, **not each session** |
+
+The gap between them leaves room for `sshd`, the health check and new logins.
+
+- **Covered:** interactive logins, SSH commands, legacy `scp -O`, and everything started from them. A session cannot raise the limit.
+- **Not covered:** SFTP, which runs inside `sshd` and cannot start programs, and `docker exec`. The container limit still applies to both.
+- **It depends on Bash.** The limit is set in `/etc/bash.bashrc`. An image that changes the login shell or that file loses it. Setting it on `sshd` instead would cover every path, but would also block new logins once the limit is reached.
+- **Other containers count too.** Without user namespaces, the kernel adds up all processes of UID 20000 on the host, including those in a second toolbox.
+
+To recover when the limit is reached, run one command without an interactive shell, for example `ssh ... pkill -x NAME`. An interactive login may hang while Bash waits to start its helpers. Restarting the container always works.
+
+## User and group IDs
+
+Sessions run as UID and GID 20000. This is fixed in the image and cannot be configured. Only `/tmp` is written as this user, so the IDs matter only for **reading** `/diagnostics`.
+
+Give UID 20000 read access to the export directory and nothing else. In order of preference:
+
+1. Have the export job create files that UID or GID 20000 can read.
+2. Make a dedicated export directory readable by everyone (`chmod -R a+rX`), if other local users may see the data.
+3. On a NAS with vendor-managed permissions, grant read access through the vendor's tools, and then check it with `docker compose exec -u devops toolbox ls -l /diagnostics`.
+
+- Compose's `group_add` does **not** help: `sshd` sets the groups again at login.
+- Do not use `user:`. `sshd` has to start as root.
+- Check that UID 20000 is not already a real account on the host. The kernel treats equal IDs as the same user for files and process limits.
+
 ## Exporting data
 
 - Write regular files, not symbolic links, readable by UID 20000.
@@ -61,7 +117,6 @@ Running the image without the supplied `compose.yaml` loses the controls it sets
 
 - All sessions share one user and `/tmp`. They can see and stop each other's processes. Run separate containers for agents that must not affect each other.
 - Processes started in a session can survive logout, and even the certificate's expiry. Restart the container to end them and clear `/tmp`.
-- The kernel counts `TOOLBOX_USER_PROCS` per user ID. Several toolboxes on one Docker host can therefore share the limit.
 - Docker reports an unhealthy container but does not restart it.
 - Instructions in logs can mislead an agent. The container limits what a misled agent can reach; it cannot prevent the mistake.
 
@@ -90,6 +145,7 @@ To roll back, restore the old value and run `docker compose up -d --no-build`. H
 | Host key changed | The `hostkeys` volume was deleted. Verify the new fingerprint before accepting it |
 | `exec ... no such file or directory` | Old Windows checkout with CRLF line endings. Clone again |
 | Commands fail, but interactive login works, or the reverse | A capability is missing. Use the `cap_add` list in `compose.yaml` |
-| `fork: Resource temporarily unavailable` | The process limit was reached. Run `ssh ... pkill NAME` or restart |
+| `fork: Resource temporarily unavailable` | The [process limit](#process-limits) was reached. Run `ssh ... pkill -x NAME` or restart |
+| `NanoCPUs can not be set` or `Range of CPUs is from...` | The host does not support the CPU limit. See [Synology and other NAS systems](#synology-and-other-nas-systems) |
 | `diag` exits 3 or 4 | 3: the file was not exported. 4: it is a symbolic link, not a regular file, or not readable by UID 20000 |
 | `scp` or `sftp` fails through Infisical | Output masking blocks file transfer |

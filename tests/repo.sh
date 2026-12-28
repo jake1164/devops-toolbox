@@ -14,15 +14,37 @@ fails() { local name=$1 want=$2; shift 2
 release() { bash "$root/scripts/release.sh" "$@"; }
 
 echo "== line endings and modes"
-no_crlf() { ! git ls-files --eol | grep -E '(i|w)/(crlf|mixed)'; }
+# Capture first: in `! git ... | grep`, a failing git would look like "nothing found".
+no_crlf() { local files; files=$(git ls-files --eol) && [ -n "$files" ] && ! grep -E '(i|w)/(crlf|mixed)' <<<"$files"; }
 passes "no CRLF in the index or working tree" no_crlf
 windows_checkout() {
-  git -c core.autocrlf=true clone -q "$root" "$work/clone"
-  [ -z "$(git -C "$work/clone" ls-files --eol | grep -E 'w/(crlf|mixed)')" ]
+  git -c core.autocrlf=true clone -q "$root" "$work/clone" && (cd "$work/clone" && no_crlf)
 }
 passes "a clone with core.autocrlf=true still gets LF" windows_checkout
 executable() { [ "$(git ls-files -s "$@" | awk '$1==100755' | wc -l)" -eq $# ]; }
-passes "scripts are executable in Git" executable start diag healthcheck tests/run.sh tests/repo.sh scripts/release.sh
+passes "scripts are executable in Git" executable start diag healthcheck tests/run.sh tests/repo.sh tests/engine24.sh scripts/release.sh
+runtime_features() { [ -s Dockerfile ] && [ -s compose.yaml ] && ! grep -nE '^[^#]*(start[-_]interval|COPY.*(--parents|--exclude)|<<)' Dockerfile compose.yaml; }
+passes "no features that need a newer engine than 24" runtime_features
+
+echo "== assertion helpers"
+assertion() { # STATUS_WANTED HELPER...   runs one helper on its own failure log
+  local want=$1 failures="$work/helper"; shift
+  : > "$failures"
+  (. tests/lib.sh; "$@")
+  [ "$(wc -l < "$failures")" -eq "$want" ]
+}
+silent() { return "$1"; }
+passes "expect accepts matching output" assertion 0 expect x hi echo hi
+passes "expect rejects a silent failure" assertion 1 expect x "" silent 1
+passes "expect rejects a lost connection" assertion 1 expect x "" silent 255
+passes "expect rejects matching output with a failure" assertion 1 expect x hi bash -c 'echo hi; exit 3'
+passes "expect rejects different output" assertion 1 expect x hi echo ho
+passes "check rejects a silent failure" assertion 1 check x silent 1
+passes "expect_fail accepts the intended refusal" assertion 0 expect_fail x 4 denied bash -c 'echo denied; exit 4'
+passes "expect_fail rejects success" assertion 1 expect_fail x 4 denied echo denied
+passes "expect_fail rejects another exit status" assertion 1 expect_fail x 4 denied bash -c 'echo denied; exit 255'
+passes "expect_fail rejects another message" assertion 1 expect_fail x 4 denied bash -c 'echo no route; exit 4'
+passes "expect_fail cannot be told to expect success" assertion 1 expect_fail x 0 '' true
 
 echo "== version tags"
 for tag in v0.1.0 v1.0.0 v1.12.3 v10.20.30; do passes "accepts $tag" release check-tag "$tag"; done
@@ -65,14 +87,14 @@ fails "token response without a token fails closed" 'no token' registry '{}' 404
 
 echo "== workflow rules"
 workflow=.github/workflows/build.yml
-unpinned() { ! grep -E '^ *-? *uses:' "$workflow" | grep -vE '@[0-9a-f]{40} # v[0-9]'; }
-passes "every action is pinned to a commit" unpinned
+pinned() { local uses; uses=$(grep -E '^ *-? *uses:' "$workflow") && ! grep -vE '@[0-9a-f]{40} # v[0-9]' <<<"$uses"; }
+passes "every action is pinned to a commit" pinned
 one_push() { [ "$(grep -c 'docker push' "$workflow")" -eq 1 ] && ! grep -qE ':latest|pull_request_target' "$workflow"; }
 passes "one push, no latest tag, no pull_request_target" one_push
 publish_job() { sed -n '/^  publish:/,$p' "$workflow"; }
 tag_only() { grep -q "if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created" <<<"$(publish_job)"; }
 passes "publish runs only for newly created tags" tag_only
-write_scope() { ! grep -E ': *write|docker push' <<<"$(sed '/^  publish:/,$d' "$workflow")"; }
+write_scope() { local rest; rest=$(sed '/^  publish:/,$d' "$workflow") && grep -q '^  build:' <<<"$rest" && ! grep -E ': *write|docker push' <<<"$rest"; }
 passes "only the publish job has write access" write_scope
 
 [ "$failed" -eq 0 ] && echo "all repository tests passed"

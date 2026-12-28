@@ -17,7 +17,7 @@ jobs:
   build:
     name: Build, test and scan
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
     outputs:
@@ -50,6 +50,8 @@ jobs:
           echo "image-id=$(docker image inspect --format '{{.Id}}' "$IMAGE")" >> "$GITHUB_OUTPUT"
       - name: Test image
         run: tests/run.sh
+      - name: Test image on Docker Engine 24
+        run: tests/engine24.sh
       # Informational: most findings in a Debian image have no fix to install.
       - name: Report all known vulnerabilities
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3

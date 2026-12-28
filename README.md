@@ -20,7 +20,7 @@ flowchart LR
 
 ## Quick start
 
-You need Docker with Compose and an SSH user CA. To make a CA for a local trial:
+You need Docker Engine 24.0.2 or newer with Compose 2.14.2 or newer ([details](docs/deployment.md#requirements)) and an SSH user CA. To make a CA for a local trial:
 
 ```sh
 mkdir -p local/exports/logs
@@ -90,10 +90,10 @@ Set these in a `.env` file next to `compose.yaml`, or use `compose.override.yaml
 | `TOOLBOX_BIND`, `TOOLBOX_PORT` | `127.0.0.1`, `2222` | Listening address and port |
 | `TOOLBOX_CA_FILE` | `./local/ca.pub` | SSH user CA **public** key, readable by everyone |
 | `TOOLBOX_DIAGNOSTICS` | `./local/exports` | Exported data, readable by UID 20000 |
-| `TOOLBOX_CPUS`, `TOOLBOX_MEMORY` | `4`, `2g` | CPU and memory limits |
+| `TOOLBOX_CPUS`, `TOOLBOX_MEMORY` | `4`, `2g` | CPU and memory limits. The CPU value cannot exceed the host's CPU count; `0` turns that limit off |
 | `TOOLBOX_TMP_SIZE` | `1g` | Size of `/tmp`, which counts towards memory |
 | `TOOLBOX_PIDS` | `512` | Process limit for the container |
-| `TOOLBOX_USER_PROCS` | `384` | Process limit for the session user; keep it below `TOOLBOX_PIDS` |
+| `TOOLBOX_USER_PROCS` | `384` | Process limit shared by all shell sessions; keep it below `TOOLBOX_PIDS` ([details](docs/deployment.md#process-limits)) |
 | `TOOLBOX_RESTART` | `unless-stopped` | Restart policy |
 
 The limits are ceilings, not reservations. The image is about 550 MB and is built for amd64 only.
@@ -105,9 +105,10 @@ docker compose build     # build
 tests/repo.sh            # line endings and release rules
 tests/run.sh             # build a throwaway image and test it
 tests/run.sh auth diag   # run selected groups
+IMAGE=devops-toolbox:local tests/engine24.sh  # same tests on Docker Engine 24
 ```
 
-The tests use temporary keys, a random port and uniquely named resources, and remove only what they created. They work on Linux, macOS and Git Bash on Windows.
+The tests use temporary keys, a random port and uniquely named resources, and remove only what they created. They are written for Linux, macOS and Git Bash on Windows, and have been run on Linux and Windows. `tests/engine24.sh` starts a privileged container to run the old engine, and needs an amd64 machine.
 
 If you cloned on Windows before `.gitattributes` was added, clone again, so that your files have LF line endings.
 
