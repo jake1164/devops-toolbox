@@ -41,5 +41,5 @@ if [ -n "$COMPOSE" ]; then
 fi
 docker exec "$name" sh -c 'echo "engine $(docker version --format "{{.Server.Version}}"), compose $(docker compose version --short)"'
 docker save "$IMAGE" | docker exec -i "$name" docker load
-tar -cf - compose.yaml compose.isolated.yaml tests | docker exec -i "$name" sh -c 'mkdir /src && tar -xf - -C /src'
+tar -cf - compose.yaml compose.isolated.yaml pam-sync.py tests | docker exec -i "$name" sh -c 'mkdir /src && tar -xf - -C /src'
 docker exec -e IMAGE="$IMAGE" "$name" bash /src/tests/run.sh "$@"

@@ -7,3 +7,4 @@
 !isolate.py
 !healthcheck
 !docs/runtime-agent.md
+!pam-sync.py
