@@ -23,6 +23,21 @@ Those tests use the official Docker engine on a current Linux kernel. They do no
 
 A new container takes about 30 seconds to show `healthy` on Engine 24, because older engines wait a full interval before the first check. SSH is ready sooner.
 
+## Network isolation
+
+Isolation is opt-in. Use the matching image and both Compose files from the same revision. Older images ignore these settings and would retain extra capabilities. Keep the default private bridge. **Never use host networking or share another service's network namespace.** Rules affect the entire namespace.
+
+1. Confirm the gateway address as seen by SSH (first field of `echo "$SSH_CONNECTION"`). A shared NAT address allows every client behind it. Use a dedicated gateway and retain certificate authentication.
+2. Set `TOOLBOX_SSH_ALLOWED_SOURCES` in a private `.env` to comma-separated IPv4 addresses or CIDRs, for example `192.0.2.10/32,198.51.100.8/32`. Prefer individual addresses. Set `TOOLBOX_BIND` to the host interface reachable by the gateway. Set `TOOLBOX_NETWORK_ISOLATION=true` in that file too so omitting the overlay causes startup to fail.
+3. Run `docker compose -f compose.yaml -f compose.isolated.yaml up -d --build` for a local build. Include both files on subsequent updates.
+4. For a single-file NAS project, append `NET_ADMIN` and `SETPCAP` to the existing five entries in `cap_add`. Under the existing service environment set `TOOLBOX_NETWORK_ISOLATION: "true"` and `TOOLBOX_SSH_ALLOWED_SOURCES: "192.0.2.10/32"` with your actual gateway. Recreate through the project manager (Build on FygoOS), preserving the host key volume. For vendor ACL issues use `diagnostics:/diagnostics:ro` and declare `diagnostics:` beside `hostkeys:` under top-level volumes. Supply exports separately.
+
+Before starting SSH, the entrypoint installs an inet filter in one transaction, replacing only its own `toolbox_filter` table. It permits IPv4 SSH on 2222 from the configured sources, replies to those connections, and local traffic between 127.0.0.1 endpoints for health checks and local tools. It drops other IP traffic including IPv6, forwarding and Docker DNS at 127.0.0.11. Collect network diagnostics outside this container. SSH can still carry data in either direction.
+
+The entrypoint drops NET_ADMIN and SETPCAP from the bounding set and clears inheritable and ambient capabilities before executing sshd. Docker still grants startup capabilities to independent root exec processes, including health probes. Restrict Docker administration. Never mount its socket. A host administrator can change these rules. Health measures SSH readiness, not continuous firewall enforcement.
+
+Verify a fresh gateway login, a denied direct connection and blocked outbound traffic after each deployment. Check `docker exec CONTAINER nft list table inet toolbox_filter` for counters. The isolated deployment requires kernel nftables inet and connection tracking support. Engine version alone does not establish support on Synology or FygoOS. If setup fails, inspect startup logs from the NAS manager. Keep the service stopped until corrected. To revert in a trusted environment, restore the original Compose configuration and image together and recreate without deleting volumes.
+
 ## SSH certificates
 
 The server accepts a login only when all of these are true:
@@ -67,7 +82,7 @@ Running the image without the supplied `compose.yaml` loses the controls it sets
 
 ## What you must enforce
 
-- **Outbound network access.** The container can reach the internet, your LAN and services on the Docker host. A misled agent could send data out or probe other services. Use host firewall rules (the `DOCKER-USER` chain, for example) to allow only what you need.
+- **Outbound network access without isolation.** The container can reach the internet, your LAN and services on the Docker host. A misled agent could send data out or probe other services. Use host firewall rules (the `DOCKER-USER` chain, for example) to allow only what you need.
 - **Inbound access.** Allow only your PAM gateway to reach the SSH port. A direct connection is not recorded by the gateway. Published Docker ports can bypass host firewall tools such as `ufw`, so test the rule from another machine.
 - **Separate identities.** An agent that uses your desktop login can reach everything that login can reach. For Infisical, [an agent can use every account you can](https://infisical.com/docs/documentation/platform/pam/ai-agents/overview), and MFA protects only the accounts that require it. Give agents their own identity, and never put administrative credentials in this container.
 - **Sanitized exports.** Everything under `/diagnostics` is visible to every session and may be sent to a cloud model. Remove secrets and personal data before export. Environment variables and full `docker inspect` output often contain secrets.

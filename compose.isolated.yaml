@@ -1,0 +1,7 @@
+# Merge with compose.yaml. Use only with a dedicated bridge network namespace.
+services:
+  toolbox:
+    cap_add: [NET_ADMIN, SETPCAP]
+    environment:
+      TOOLBOX_NETWORK_ISOLATION: "true"
+      TOOLBOX_SSH_ALLOWED_SOURCES: "${TOOLBOX_SSH_ALLOWED_SOURCES:?Set the trusted gateway IPv4 address or CIDR}"

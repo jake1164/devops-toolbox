@@ -16,7 +16,8 @@ work=$(native "$(mktemp -d)")
 built=
 projects=()
 
-compose() { docker compose --env-file "$work/empty.env" -f compose.yaml -p "$project" "$@"; }
+compose() { docker compose --env-file "$work/empty.env" -f compose.yaml "${extra_files[@]}" -p "$project" "$@"; }
+extra_files=()
 
 cleanup() {
   for project in "${projects[@]}"; do compose down -v --timeout 2 >/dev/null 2>&1 || true; done
@@ -232,6 +233,11 @@ refuses_start() { # DESCRIPTION MESSAGE [docker options]
 }
 
 test_config() {
+  local ca_mount="$work/ca.pub:/trust/ca.pub:ro"
+  refuses_start "unknown isolation mode" "must be true or false" -v "$ca_mount" -e TOOLBOX_NETWORK_ISOLATION=typo
+  refuses_start "missing sources" "TOOLBOX_SSH_ALLOWED_SOURCES" -v "$ca_mount" -e TOOLBOX_NETWORK_ISOLATION=true
+  refuses_start "missing network capability" "requires NET_ADMIN" -v "$ca_mount" -e TOOLBOX_NETWORK_ISOLATION=true -e TOOLBOX_SSH_ALLOWED_SOURCES=192.0.2.1
+  refuses_start "missing drop capability" "requires SETPCAP" -v "$ca_mount" --cap-add NET_ADMIN --cap-drop SETPCAP -e TOOLBOX_NETWORK_ISOLATION=true -e TOOLBOX_SSH_ALLOWED_SOURCES=192.0.2.1
   mkdir -p "$work/dir"; echo garbage > "$work/garbage"; : > "$work/none"
   refuses_start "missing CA" 'is missing'
   refuses_start "CA path is a directory" 'is missing or not a file' -v "$work/dir:/trust/ca.pub:ro"
@@ -263,8 +269,47 @@ test_diag() {
   expect "diag over SSH" ready in_toolbox "diag logs demo | sed '1,/^---\$/d'"
 }
 
+test_network() {
+  check "policy validation and fail-closed installation" docker run --rm -i -e PYTHONPATH=/usr/local/share/devops-toolbox --entrypoint python3 "$IMAGE" - < tests/network_test.py
+  local source network target
+  start_toolbox || { bad "baseline startup"; return; }
+  # Learn the source as observed through this engine's published port.
+  source=$(in_toolbox 'echo "${SSH_CONNECTION%% *}"') || { bad "baseline SSH"; return; }
+  network="${project}_default"
+  peer() {
+    docker run --rm --network "$network" --entrypoint nc "$IMAGE" -vz -w 3 "$target" 2222
+  }
+  address() {
+    docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(compose ps -q toolbox)"
+  }
+  target=$(address) || { bad "baseline address"; return; }
+  check "peer can connect before isolation" peer
+  export TOOLBOX_SSH_ALLOWED_SOURCES="192.0.2.0/28,$source"
+  extra_files=(-f compose.isolated.yaml)
+  start_toolbox || { bad "isolated startup"; return; }
+  target=$(address) || { bad "isolated address"; return; }
+  expect "allowed source authenticates" devops in_toolbox whoami
+  expect_fail "other source blocked" 1 'timed out|Timeout' peer
+  expect "daemon lost initialization capabilities" '00000000200400c1' compose exec -T toolbox \
+    awk '/CapBnd/{print $2}' /proc/1/status
+  expect "session bounding set after isolation" '00000000200400c1' in_toolbox \
+    "awk '/CapBnd/{print \$2}' /proc/self/status"
+  expect_fail "Docker DNS blocked" 9 'no servers could be reached' in_toolbox \
+    'dig @127.0.0.11 +time=1 +tries=1 toolbox A'
+  expect_fail "new outbound TCP blocked" 1 'timed out|Timeout' in_toolbox \
+    'nc -vz -w 2 "${SSH_CONNECTION%% *}" 2222'
+  check "restart isolated toolbox" compose restart -t 2 toolbox
+  wait_ready && find_port || { bad "restart readiness"; return; }
+  expect "SSH restored" devops in_toolbox whoami
+  check "recreate isolated toolbox" compose up -d --force-recreate --no-build
+  wait_ready && find_port || { bad "recreated startup"; return; }
+  target=$(address) || { bad "recreated address"; return; }
+  expect "SSH after recreation" devops in_toolbox whoami
+  expect_fail "peer still blocked after recreation" 1 'timed out|Timeout' peer
+}
+
 groups=("$@")
-[ $# -gt 0 ] || groups=(auth isolation sessions lifecycle config diag)
+[ $# -gt 0 ] || groups=(auth isolation sessions lifecycle config diag network)
 for group in "${groups[@]}"; do
   declare -F "test_$group" >/dev/null || { echo "unknown group: $group" >&2; exit 2; }
 done
@@ -291,6 +336,7 @@ fi
 export TOOLBOX_IMAGE=$IMAGE TOOLBOX_BIND=127.0.0.1 TOOLBOX_PORT=0
 export TOOLBOX_CA_FILE="$work/ca.pub" TOOLBOX_DIAGNOSTICS="$work/exports"
 unset TOOLBOX_RESTART TOOLBOX_CPUS TOOLBOX_MEMORY TOOLBOX_PIDS TOOLBOX_TMP_SIZE TOOLBOX_USER_PROCS
+unset TOOLBOX_NETWORK_ISOLATION TOOLBOX_SSH_ALLOWED_SOURCES
 
 pids=()
 for group in "${groups[@]}"; do

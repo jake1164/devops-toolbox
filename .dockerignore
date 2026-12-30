@@ -4,5 +4,6 @@
 !sshd_config
 !diag
 !start
+!isolate.py
 !healthcheck
 !docs/runtime-agent.md

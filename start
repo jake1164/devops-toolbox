@@ -32,5 +32,10 @@ if [ ! -f /keys/host ]; then
 fi
 
 /usr/sbin/sshd -t
+python3 -I /usr/local/share/devops-toolbox/isolate.py
 umask 027
+if [ "${TOOLBOX_NETWORK_ISOLATION-false}" = true ]; then
+    exec setpriv --bounding-set=-net_admin,-setpcap --inh-caps=-all --ambient-caps=-all \
+        /usr/sbin/sshd -D -e
+fi
 exec /usr/sbin/sshd -D -e

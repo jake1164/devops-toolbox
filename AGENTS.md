@@ -2,7 +2,7 @@
 
 These instructions are for changing the project. Instructions for agents working inside the container are in [docs/runtime-agent.md](docs/runtime-agent.md), which ships in the image.
 
-- `Dockerfile`, `start`, `healthcheck`, `sshd_config` and `diag` make up the image. `compose.yaml` holds the runtime restrictions, and both halves matter.
+- `Dockerfile`, `start`, `isolate.py`, `healthcheck`, `sshd_config` and `diag` make up the image. `compose.yaml` holds the runtime restrictions, and both halves matter.
 - Run `tests/repo.sh` (Bash and Git) and `tests/run.sh` (Docker) before proposing a change. Add a test for each behavior you change.
 - Do not widen access (capabilities, mounts, forwarding, writable paths, authentication) without a test that shows the need and an entry in the changelog.
 - Enforce restrictions technically. Instructions to agents are guidance, not a control.

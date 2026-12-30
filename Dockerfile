@@ -9,7 +9,7 @@ RUN apt-get update \
     bash-completion tmux less nano vim-tiny tree file \
     ripgrep fd-find jq yq gawk lnav git python3 \
     curl rsync zip unzip \
-    dnsutils iproute2 netcat-openbsd traceroute \
+    dnsutils nftables iproute2 netcat-openbsd traceroute \
     htop procps lsof sysstat \
     sqlite3 postgresql-client mariadb-client \
  && ln -s /usr/bin/fdfind /usr/local/bin/fd \
@@ -23,7 +23,7 @@ RUN apt-get update \
 
 COPY --chown=root:root --chmod=644 sshd_config /etc/ssh/sshd_config
 COPY --chown=root:root --chmod=755 start diag healthcheck /usr/local/bin/
-COPY --chown=root:root --chmod=644 docs/runtime-agent.md /usr/local/share/devops-toolbox/runtime-agent.md
+COPY --chown=root:root --chmod=644 docs/runtime-agent.md isolate.py /usr/local/share/devops-toolbox/
 
 # Fail the build rather than ship an entrypoint broken by CRLF.
 RUN ! grep -l "$(printf '\r')" /usr/local/bin/start /usr/local/bin/diag /usr/local/bin/healthcheck /etc/ssh/sshd_config \

@@ -7,6 +7,8 @@ services:
     ports: ["${TOOLBOX_BIND:-127.0.0.1}:${TOOLBOX_PORT:-2222}:2222"]
     environment:
       TOOLBOX_USER_PROCS: ${TOOLBOX_USER_PROCS:-384}
+      TOOLBOX_NETWORK_ISOLATION: "${TOOLBOX_NETWORK_ISOLATION-false}"
+      TOOLBOX_SSH_ALLOWED_SOURCES: "${TOOLBOX_SSH_ALLOWED_SOURCES-}"
     read_only: true
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
