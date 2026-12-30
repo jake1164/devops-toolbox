@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
 ### Added
 
 - Optional gateway-only IPv4 SSH and outbound filtering via `compose.isolated.yaml`. Startup requires NET_ADMIN to install nftables rules and SETPCAP to remove both capabilities before SSH. The base deployment retains its original capabilities.
@@ -34,5 +36,6 @@ First public release: a restricted SSH workspace for reading diagnostic files th
 - OpenSSH's per-source penalties are off, because they would let one client behind a gateway lock out all the others.
 - Only a new stable version tag on `main` can publish. The published image is the exact image that passed the tests, and existing versions are never replaced.
 
-[Unreleased]: https://github.com/jake1164/devops-toolbox/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/jake1164/devops-toolbox/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/jake1164/devops-toolbox/releases/tag/v0.2.0
 [0.1.0]: https://github.com/jake1164/devops-toolbox/releases/tag/v0.1.0
