@@ -15,16 +15,35 @@ is a single alphanumeric site prefix followed by a name like lab-app-srv1
 or lab-app-srv1-dev. The site prefix is stripped. Only include trusted PAM
 organizations in your local CLI context.
 
+## First installation and changes of trust
+
+Run the install command interactively. The first development path must have
+a corresponding administrative SSH entry in the same folder (remove the
+trailing `-dev`). The installer verifies that the CLI reports `requireMfa: true`
+for that entry and runs only `true` through a five-minute administrative PAM
+session. Approve the expected passkey prompt. No sudo or Docker access is
+needed. A missing policy, cancellation or command failure prevents profile
+installation. The installer bytes come from the development account and
+are verified before execution. No MFA response is stored in the profile.
+
+A new installer digest or missing managed block requires authorization again.
+Routine refresh with the installed digest only uses development access.
+The local marker is a convenience, not proof of identity. Someone able to
+edit the profile can also define shortcuts manually. Each connection still
+requires Infisical authorization. Keep administrative MFA enabled and
+give automation identities access only to the intended development accounts.
+Do not approve unexpected prompts.
+
 ## Windows PowerShell
 
 ```powershell
-py -3 -I -B -c 'import sys,hashlib,subprocess; p=sys.argv[1]; b=subprocess.check_output(["infisical","pam","access",sys.argv[3],"--duration","5m","--","cat","/usr/local/share/devops-toolbox/pam-sync.py"],timeout=45); hashlib.sha256(b).hexdigest()==p or sys.exit("Wrong installer digest"); exec(b)' d8f88f70f72fe5c3390c98eba6575fd6621895cb1ed04371fa52ffa9ad8106e1 "$PROFILE" servers/lab-app-srv1-dev
+py -3 -I -B -c 'import sys,hashlib,subprocess; p=sys.argv[1]; b=subprocess.check_output(["infisical","pam","access",sys.argv[3],"--duration","5m","--","cat","/usr/local/share/devops-toolbox/pam-sync.py"],timeout=45); hashlib.sha256(b).hexdigest()==p or sys.exit("Wrong installer digest"); exec(b)' 2c7cd72700dc2847a333eda2a6cd3c8b25336bc45c93a8bfeab78a454b6c1846 "$PROFILE" servers/lab-app-srv1-dev
 ```
 
 ## macOS Zsh
 
 ```zsh
-python3 -I -B -c 'import sys,hashlib,subprocess; p=sys.argv[1]; b=subprocess.check_output(["infisical","pam","access",sys.argv[3],"--duration","5m","--","cat","/usr/local/share/devops-toolbox/pam-sync.py"],timeout=45); hashlib.sha256(b).hexdigest()==p or sys.exit("Wrong installer digest"); exec(b)' d8f88f70f72fe5c3390c98eba6575fd6621895cb1ed04371fa52ffa9ad8106e1 "$HOME/.zshrc" servers/lab-app-srv1-dev
+python3 -I -B -c 'import sys,hashlib,subprocess; p=sys.argv[1]; b=subprocess.check_output(["infisical","pam","access",sys.argv[3],"--duration","5m","--","cat","/usr/local/share/devops-toolbox/pam-sync.py"],timeout=45); hashlib.sha256(b).hexdigest()==p or sys.exit("Wrong installer digest"); exec(b)' 2c7cd72700dc2847a333eda2a6cd3c8b25336bc45c93a8bfeab78a454b6c1846 "$HOME/.zshrc" servers/lab-app-srv1-dev
 ```
 
 ## Everyday use

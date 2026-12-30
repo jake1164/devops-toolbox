@@ -13,6 +13,7 @@ pin = hashlib.sha256(client.read_bytes()).hexdigest()
 assert Path("docs/pam-sync.md").read_text().count(pin) == 2
 sources = ['servers/lab-old-srv1-dev', 'servers/lab-app-srv1-dev']
 rows = [dict(type='ssh', path=p) for p in [sources[1],sources[1][:-4]]]
+rows += [dict(type='ssh',path=sources[0][:-4],requireMfa=True)]
 rows += [dict(type='ssh',path='bad/$(false)'), dict(type='db',path='lab-db-srv1')]
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
@@ -21,6 +22,10 @@ with tempfile.TemporaryDirectory() as tmp:
     cli = root/'infisical'
     cli.write_text('''#!/bin/sh
 if [ "$2" = accounts ]; then echo "$ROWS"
+elif [ "$3" = servers/lab-old-srv1 ]; then
+    [ "$*" = "pam access servers/lab-old-srv1 --duration 5m -- true" ] || exit 2
+    echo check >> "$HOME/mfa"
+    exit "${DENY:-0}"
 elif [ "$3" = servers/lab-old-srv1-dev ]; then echo corrupt
 elif [ "$4" = --duration ] && [ "$5" = 5m ]; then cat "$CLIENT"
 else echo "$3 $5"; fi
@@ -34,6 +39,15 @@ else echo "$3 $5"; fi
         original = '# keep\nfunction app-srv1 { infisical pam access servers/lab-app-srv1 --duration 4h }\n'
         profile.write_text(original)
         cmd = [sys.executable, str(client), pin, str(profile), *sources]
+        log = root/'mfa'
+        log.unlink(missing_ok=True)
+        for policy in (False, None):
+            insecure = [dict(row,requireMfa=policy) for row in rows]
+            result = subprocess.run(cmd,env=dict(os.environ,ROWS=json.dumps(insecure)),capture_output=True)
+            assert result.returncode and not log.exists() and profile.read_text()==original
+        denied = dict(os.environ,DENY='1')
+        assert subprocess.run(cmd,env=denied,capture_output=True).returncode
+        assert profile.read_text()==original and not list(root.glob(filename+'.bak-*'))
         subprocess.run(cmd,check=True)
         installed = profile.read_text()
         assert installed.startswith('# keep') and '4h' not in installed and 'db-srv1' not in installed
@@ -50,6 +64,11 @@ else echo "$3 $5"; fi
             assert 'No matching toolbox' in failed.stderr and profile.read_text()==installed
         else:
             print('Skipped shell execution:',shell)
+        assert log.read_text().splitlines()==['check','check']
+        changed = [*cmd]
+        changed[2] = '0'*64
+        assert subprocess.run(changed,env=denied,capture_output=True).returncode
+        assert profile.read_text()==installed and len(log.read_text().splitlines())==3
         duplicate = dict(os.environ,ROWS=json.dumps(rows+rows))
         assert subprocess.run(cmd,env=duplicate,capture_output=True).returncode!=0
         assert profile.read_text()==installed

@@ -74,16 +74,32 @@ PAM_PYTHON
 }""" % (name,var,default,target))
         else:
             lines.append('function %s { command infisical pam access %s --duration "${1:-${%s:-%s}}" }' % (name,target,var,default))
+    lines.insert(1, '# pam-sync digest ' + pin)
     return '\n'.join(lines + [END]), targets
 
-def update(profile, block, targets):
+def authorize_install(rows, source):
+    # Require an explicit server policy. Never fall back to a non-MFA account.
+    admin = source.removesuffix('-dev')
+    matches = [row for row in rows if row['type'].lower() == 'ssh'
+               and row['path'].strip('/') == admin]
+    if len(matches) != 1 or matches[0].get('requireMfa') is not True:
+        raise SystemExit('Installation requires an MFA-protected SSH account: ' + admin)
+    print('Authorize shortcut installation through ' + admin, flush=True)
+    subprocess.run(['infisical', 'pam', 'access', admin, '--duration', '5m',
+                    '--', 'true'], check=True)
+
+
+def update(profile, block, targets, pin, authorize):
     original = profile.read_bytes() if profile.exists() else b''
     text = original.decode('utf-8')
     newline = '\r\n' if '\r\n' in text else '\n'
     text = text.replace('\r\n','\n')
+    trusted = False
     if BEGIN in text or END in text:
         if text.count(BEGIN)!=1 or text.count(END)!=1 or text.index(END)<text.index(BEGIN):
             raise ValueError('Damaged managed block')
+        managed = text[text.index(BEGIN):text.index(END)]
+        trusted = ('# pam-sync digest ' + pin) in managed.splitlines()
         text = text[:text.index(BEGIN)] + text[text.index(END)+len(END):].removeprefix('\n')
     for name, target in targets.items():
         # Only migrate the original single-command functions for this exact path.
@@ -95,6 +111,8 @@ def update(profile, block, targets):
     output = (text.rstrip('\n')+'\n'+block+'\n').replace('\n',newline).encode()
     if output == original:
         return
+    if not trusted:
+        authorize()
     profile.parent.mkdir(parents=True,exist_ok=True)
     if original and BEGIN.encode() not in original:
         shutil.copy2(profile,str(profile)+'.bak-'+str(time.time_ns()))
@@ -121,7 +139,8 @@ def main():
         parser.error('Expected PowerShell profile or .zshrc')
     rows = json.loads(subprocess.check_output(['infisical','pam','accounts','get','-o','json']))
     block, targets = render(rows,args.sources,args.pin,ps)
-    update(args.profile.resolve(),block,targets)
+    update(args.profile.resolve(), block, targets, args.pin,
+           lambda: authorize_install(rows, args.sources[0]))
     print('Managed shortcuts:', ', '.join(sorted(targets)))
 
 if __name__ == '__main__':
