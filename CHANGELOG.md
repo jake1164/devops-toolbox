@@ -4,6 +4,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Optional gateway-only IPv4 SSH and outbound filtering via `compose.isolated.yaml`. Startup requires NET_ADMIN to install nftables rules and SETPCAP to remove both capabilities before SSH. The base deployment retains its original capabilities.
+- Network tests cover rejection of invalid settings, gateway access, denied peers, DNS, outbound TCP, restart and recreation.
+
 ## [0.1.0] - 2026-12-28
 
 First public release: a restricted SSH workspace for reading diagnostic files that you supply. It does not collect data from the host or from Docker. See the [known limitations](docs/deployment.md#known-limitations).

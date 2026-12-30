@@ -18,6 +18,8 @@ flowchart LR
 | [Agent guide](docs/runtime-agent.md) | Instructions for agents inside the container |
 | [Changelog](CHANGELOG.md) | Changes by version |
 
+**Gateway deployments:** [Enable network isolation](docs/deployment.md#network-isolation) to restrict SSH sources and block outbound connections. The local quick start leaves networking unrestricted.
+
 ## Quick start
 
 You need Docker Engine 24.0.2 or newer with Compose 2.14.2 or newer ([details](docs/deployment.md#requirements)) and an SSH user CA. To make a CA for a local trial:
