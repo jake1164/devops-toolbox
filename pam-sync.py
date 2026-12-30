@@ -103,10 +103,16 @@ def update(profile, block, targets, pin, authorize):
         text = text[:text.index(BEGIN)] + text[text.index(END)+len(END):].removeprefix('\n')
     for name, target in targets.items():
         # Only migrate the original single-command functions for this exact path.
-        text = re.sub(r'(?m)^function +'+re.escape(name)+r' *\{\s*infisical pam access '+
-                      re.escape(target)+r' --duration [0-9]+[hm]\s*\}[ \t]*\n?', '', text)
+        escaped = re.escape(name)
+        header = rf'function[ \t]+{escaped}'
+        if profile.suffix.lower() != '.ps1':
+            parens = r'[ \t]*\([ \t]*\)'
+            header = rf'(?:{header}(?:{parens})?|{escaped}{parens})'
+        legacy = (rf'(?m)^[ \t]*{header}[ \t]*\{{\s*infisical pam access '
+                  + re.escape(target) + r' --duration [0-9]+[hm]\s*\}[ \t]*$\n?')
+        text = re.sub(legacy, '', text)
     for name in [*targets, 'pam-sync']:
-        if re.search(r'(?im)^[ \t]*(?:function\s+(?:global:)?|alias\s+|set-alias\s+|new-alias\s+)'+re.escape(name)+r'(?=[\s=(]|$)|^'+re.escape(name)+r'\s*\(',text):
+        if re.search(r'(?im)^[ \t]*(?:function\s+(?:global:)?|alias\s+|set-alias\s+|new-alias\s+)'+re.escape(name)+r'(?=[\s=(]|$)|^[ \t]*'+re.escape(name)+r'\s*\(',text):
             raise ValueError('Existing custom command: '+name)
     output = (text.rstrip('\n')+'\n'+block+'\n').replace('\n',newline).encode()
     if output == original:

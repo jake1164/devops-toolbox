@@ -37,10 +37,25 @@ else echo "$3 $5"; fi
                                     ('pwsh','profile.ps1', '$PROFILE = "$HOME/profile.ps1"; . $PROFILE')]:
         profile = root/filename
         original = '# keep\nfunction app-srv1 { infisical pam access servers/lab-app-srv1 --duration 4h }\n'
+        if shell == 'zsh':
+            keep = '# dotnetup: begin\nexport KEEP_ME=1\n# dotnetup: end\n'
+            original = ('# keep\nfunction app-srv1() {\n'
+                        '    infisical pam access servers/lab-app-srv1 --duration 4h\n}\n'
+                        + keep + 'function app-srv1-dev {\n'
+                        '    infisical pam access servers/lab-app-srv1-dev --duration 1h\n}\n'
+                        'old-srv1 () { infisical pam access servers/lab-old-srv1 --duration 4h }\n')
         profile.write_text(original)
         cmd = [sys.executable, str(client), pin, str(profile), *sources]
         log = root/'mfa'
         log.unlink(missing_ok=True)
+        if shell == 'zsh':
+            for custom in (original.replace(' --duration 4h', ' --duration 4h; echo custom'),
+                           original.replace('servers/lab-app-srv1 ', 'other/lab-app-srv1 ')):
+                profile.write_text(custom)
+                failed = subprocess.run(cmd, capture_output=True)
+                assert failed.returncode and b'Existing custom command' in failed.stderr
+                assert profile.read_text() == custom and not log.exists()
+            profile.write_text(original)
         for policy in (False, None):
             insecure = [dict(row,requireMfa=policy) for row in rows]
             result = subprocess.run(cmd,env=dict(os.environ,ROWS=json.dumps(insecure)),capture_output=True)
@@ -50,6 +65,9 @@ else echo "$3 $5"; fi
         assert profile.read_text()==original and not list(root.glob(filename+'.bak-*'))
         subprocess.run(cmd,check=True)
         installed = profile.read_text()
+        if shell == 'zsh':
+            assert keep in installed and ' --duration 1h' not in installed
+            assert installed.count('function app-srv1 ') == 1
         assert installed.startswith('# keep') and '4h' not in installed and 'db-srv1' not in installed
         assert next(root.glob(filename+'.bak-*')).read_text()==original
         subprocess.run(cmd,check=True)
