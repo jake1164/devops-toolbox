@@ -37,13 +37,13 @@ Do not approve unexpected prompts.
 ## Windows PowerShell
 
 ```powershell
-py -3 -I -B -c 'import sys,hashlib,subprocess; p=sys.argv[1]; b=subprocess.check_output(["infisical","pam","access",sys.argv[3],"--duration","5m","--","cat","/usr/local/share/devops-toolbox/pam-sync.py"],timeout=45); hashlib.sha256(b).hexdigest()==p or sys.exit("Wrong installer digest"); exec(b)' 2c7cd72700dc2847a333eda2a6cd3c8b25336bc45c93a8bfeab78a454b6c1846 "$PROFILE" servers/lab-app-srv1-dev
+py -3 -I -B -c 'import sys,hashlib,subprocess; p=sys.argv[1]; b=subprocess.check_output(["infisical","pam","access",sys.argv[3],"--duration","5m","--","cat","/usr/local/share/devops-toolbox/pam-sync.py"],timeout=45); hashlib.sha256(b).hexdigest()==p or sys.exit("Wrong installer digest"); exec(b)' 1fcf017959688c9f62eac737b814c7143f4432d5024a338a6fbdba96afd5031b "$PROFILE" servers/lab-app-srv1-dev
 ```
 
 ## macOS Zsh
 
 ```zsh
-python3 -I -B -c 'import sys,hashlib,subprocess; p=sys.argv[1]; b=subprocess.check_output(["infisical","pam","access",sys.argv[3],"--duration","5m","--","cat","/usr/local/share/devops-toolbox/pam-sync.py"],timeout=45); hashlib.sha256(b).hexdigest()==p or sys.exit("Wrong installer digest"); exec(b)' 2c7cd72700dc2847a333eda2a6cd3c8b25336bc45c93a8bfeab78a454b6c1846 "$HOME/.zshrc" servers/lab-app-srv1-dev
+python3 -I -B -c 'import sys,hashlib,subprocess; p=sys.argv[1]; b=subprocess.check_output(["infisical","pam","access",sys.argv[3],"--duration","5m","--","cat","/usr/local/share/devops-toolbox/pam-sync.py"],timeout=45); hashlib.sha256(b).hexdigest()==p or sys.exit("Wrong installer digest"); exec(b)' 1fcf017959688c9f62eac737b814c7143f4432d5024a338a6fbdba96afd5031b "$HOME/.zshrc" servers/lab-app-srv1-dev
 ```
 
 ## Everyday use
@@ -72,3 +72,14 @@ syncs across machines, let the change propagate before editing elsewhere.
 To uninstall, remove the marked block and open a new terminal. Restore any
 desired legacy functions from the backup. No scheduled task or Python file
 is installed on the workstation.
+
+## Upgrading to 0.3.1
+
+Update the serving toolbox to v0.3.1 first. Run the installation command
+above with your own development path, including on already configured
+workstations. The new digest requires MFA once. Open a new terminal and
+run `pam-sync`. A failed 0.3.0 migration needs no manual cleanup.
+
+Zsh migration recognizes `function app-srv1 {`, `function app-srv1() {`
+and `app-srv1 () {` with the original single access command. Extra commands
+or different account paths still stop migration for review.
