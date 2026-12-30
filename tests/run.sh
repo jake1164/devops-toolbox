@@ -107,6 +107,7 @@ test_auth() {
 test_isolation() {
   start_toolbox || { bad "startup"; return; }
   expect "uid and gid" "20000 20000" in_toolbox 'echo $(id -u) $(id -G)'
+  expect "PAM client bytes over SSH" "$(cat pam-sync.py)" in_toolbox "cat /usr/local/share/devops-toolbox/pam-sync.py"
   expect "no effective or permitted capabilities" "0000000000000000 0000000000000000" \
     in_toolbox "echo \$(awk '/CapEff|CapPrm/{print \$2}' /proc/self/status)"
   # CHOWN, SETGID, SETUID, SYS_CHROOT and AUDIT_WRITE only

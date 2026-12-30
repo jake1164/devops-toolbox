@@ -2,6 +2,8 @@
 
 A small Debian container that gives people and AI agents an SSH workspace for reading diagnostic data, without giving them access to the host or to Docker.
 
+[Install workstation SSH shortcuts](docs/pam-sync.md) with Infisical PAM.
+
 **It reads files that you supply. It does not collect anything.** You export logs and snapshots to a directory, and the container mounts that directory read-only. There is no live view of your containers.
 
 ```mermaid

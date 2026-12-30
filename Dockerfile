@@ -23,7 +23,7 @@ RUN apt-get update \
 
 COPY --chown=root:root --chmod=644 sshd_config /etc/ssh/sshd_config
 COPY --chown=root:root --chmod=755 start diag healthcheck /usr/local/bin/
-COPY --chown=root:root --chmod=644 docs/runtime-agent.md isolate.py /usr/local/share/devops-toolbox/
+COPY --chown=root:root --chmod=644 docs/runtime-agent.md isolate.py pam-sync.py /usr/local/share/devops-toolbox/
 
 # Fail the build rather than ship an entrypoint broken by CRLF.
 RUN ! grep -l "$(printf '\r')" /usr/local/bin/start /usr/local/bin/diag /usr/local/bin/healthcheck /etc/ssh/sshd_config \

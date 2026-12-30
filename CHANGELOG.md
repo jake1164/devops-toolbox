@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Optional workstation shortcut sync over Infisical PAM for PowerShell 7 and Zsh. The image supplies a read-only Python installer. Initial setup and digest changes require a successful MFA-protected PAM session.
+
 ## [0.2.0] - 2026-12-30
 
 ### Added
