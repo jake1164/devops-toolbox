@@ -287,6 +287,9 @@ test_network() {
   check "peer can connect before isolation" peer
   export TOOLBOX_SSH_ALLOWED_SOURCES="192.0.2.0/28,$source"
   extra_files=(-f compose.isolated.yaml)
+  if [ "${legacy:-no}" = yes ]; then
+    extra_files+=(-f compose.legacy.yaml)
+  fi
   start_toolbox || { bad "isolated startup"; return; }
   target=$(address) || { bad "isolated address"; return; }
   expect "allowed source authenticates" devops in_toolbox whoami
@@ -309,8 +312,14 @@ test_network() {
   expect_fail "peer still blocked after recreation" 1 'timed out|Timeout' peer
 }
 
+test_legacy() {
+  expect_fail "legacy control socket needs NET_RAW" 1 "PermissionError" docker run --rm --network none --cap-drop ALL --cap-add NET_ADMIN --entrypoint python3 "$IMAGE" -c 'import socket; socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_RAW)'
+  local legacy=yes
+  test_network
+}
+
 groups=("$@")
-[ $# -gt 0 ] || groups=(auth isolation sessions lifecycle config diag network)
+[ $# -gt 0 ] || groups=(auth isolation sessions lifecycle config diag network legacy)
 for group in "${groups[@]}"; do
   declare -F "test_$group" >/dev/null || { echo "unknown group: $group" >&2; exit 2; }
 done

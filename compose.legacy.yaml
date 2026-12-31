@@ -1,0 +1,6 @@
+# Use only with compose.yaml + compose.isolated.yaml and a private network namespace.
+services:
+  toolbox:
+    cap_add: [NET_RAW]
+    environment:
+      TOOLBOX_FIREWALL_BACKEND: "iptables-legacy"
