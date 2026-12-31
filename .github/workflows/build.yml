@@ -103,10 +103,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Save tested image
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || github.event_name == 'pull_request'
         run: docker save "$IMAGE" | gzip -1 > image.tar.gz
       - name: Upload tested image
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image
@@ -115,11 +115,30 @@ jobs:
           retention-days: 1
           compression-level: 0
 
+  verify-transfer:
+    name: Verify tested image on a fresh runner
+    if: github.event_name == 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Load the exact image that was tested
+        env:
+          IMAGE: toolbox-candidate:${{ github.run_id }}
+          TESTED_ID: ${{ needs.build.outputs.image-id }}
+        run: |
+          docker load --input image/image.tar.gz
+          loaded=$(docker image inspect --format '{{.Id}}' "$IMAGE")
+          [ -n "$TESTED_ID" ] && [ "$loaded" = "$TESTED_ID" ] || { echo "loaded $loaded, tested $TESTED_ID"; exit 1; }
+
   publish:
     name: Publish tested image
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read

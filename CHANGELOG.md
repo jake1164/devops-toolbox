@@ -4,6 +4,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-30
+
+### Fixed
+
+- Use the same Ubuntu runner version for building and publishing. Pull requests now verify the saved image on a separate read-only runner before release. The v0.4.0 tag failed verification before publication. This patch includes its legacy firewall support.
+
 ## [0.4.0] - 2026-12-30
 
 ### Added
