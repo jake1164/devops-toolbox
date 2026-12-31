@@ -91,6 +91,21 @@ pinned() { local uses; uses=$(grep -E '^ *-? *uses:' "$workflow") && ! grep -vE 
 passes "every action is pinned to a commit" pinned
 one_push() { [ "$(grep -c 'docker push' "$workflow")" -eq 1 ] && ! grep -qE ':latest|pull_request_target' "$workflow"; }
 passes "one push, no latest tag, no pull_request_target" one_push
+same_runner() {
+  local runners
+  runners=$(grep '^    runs-on:' "$workflow") &&
+    [ "$(wc -l <<<"$runners")" -eq 3 ] &&
+    [ "$(sort -u <<<"$runners" | wc -l)" -eq 1 ] &&
+    grep -Eq 'runs-on: ubuntu-[0-9]+[.][0-9]+$' <<<"$runners"
+}
+passes "build, transfer and publish use the same pinned runner" same_runner
+same_check() {
+  local verify publish
+  verify=$(sed -n '/^  verify-transfer:/,/^  publish:/p' "$workflow" | sed -n '/actions\/download-artifact/,/tested \$TESTED_ID/p') &&
+  publish=$(sed -n '/^  publish:/,$p' "$workflow" | sed -n '/actions\/download-artifact/,/tested \$TESTED_ID/p') &&
+  grep -Fq '[ "$loaded" = "$TESTED_ID" ]' <<<"$verify" && [ "$verify" = "$publish" ]
+}
+passes "PR and publish verify the same image identity" same_check
 publish_job() { sed -n '/^  publish:/,$p' "$workflow"; }
 tag_only() { grep -q "if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created" <<<"$(publish_job)"; }
 passes "publish runs only for newly created tags" tag_only

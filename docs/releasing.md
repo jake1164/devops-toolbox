@@ -23,7 +23,9 @@ Nothing publishes `latest`, branch or commit tags, and nothing deploys.
 
 The workflow refuses to publish if the commit is not on `main`, the version already exists, or GHCR gives any answer other than a clear "not found". It then pushes the same image that passed the tests, after comparing image IDs.
 
-If a run fails **before** the push, re-run it. If it fails **after** the push, the version is taken: fix the cause and release the next patch version. Never move or reuse a tag.
+Pull requests transfer the tested image to a fresh read-only runner and compare Docker image IDs using the same steps as publication. Keep the build, verification and publication runners aligned. This job does not push to the registry.
+
+If a run fails **before** the push, retry only transient failures. If the workflow needs a change, merge the fix and use the next patch tag. If it fails **after** the push, the version is taken: fix the cause and release the next patch version. Never move or reuse a tag.
 
 ## Verify a release
 
