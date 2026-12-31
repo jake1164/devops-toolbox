@@ -16,7 +16,8 @@ concurrency:
 jobs:
   build:
     name: Build, test and scan
-    runs-on: ubuntu-latest
+    # Both Docker engines share this kernel. Keep legacy xtables coverage.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
       contents: read
@@ -39,6 +40,14 @@ jobs:
           shellcheck -S warning start healthcheck scripts/*.sh tests/*.sh
           tests/repo.sh
           python3 tests/pam_sync_test.py
+      - name: Prepare legacy IPv4 and IPv6 filters for both engine suites
+        run: |
+          uname -r
+          sudo modprobe iptable_filter
+          sudo modprobe ip6table_filter
+          sudo modprobe xt_conntrack
+          sudo iptables-legacy -t filter -S >/dev/null
+          sudo ip6tables-legacy -t filter -S >/dev/null
       - name: Build image
         id: build
         run: |
