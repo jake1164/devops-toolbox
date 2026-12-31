@@ -13,7 +13,7 @@ Those tests use the official Docker engine on a current Linux kernel. They do no
 
 ### Synology and other NAS systems
 
-**This has not been tested on a Synology NAS.** Check these points on the device:
+**The legacy backend still needs validation on Synology hardware.** Check these points on the device:
 
 - **CPU limit.** Users report that some Synology kernels reject CPU limits with `NanoCPUs can not be set`, and the container is not created. If you see that, set `TOOLBOX_CPUS=0`. The memory and process limits stay in place.
 - **Fewer than four CPUs.** Docker refuses a limit above the host's CPU count (`Range of CPUs is from...`). Set `TOOLBOX_CPUS` to the number of CPUs or lower.
@@ -22,6 +22,36 @@ Those tests use the official Docker engine on a current Linux kernel. They do no
 - **Confirm the result** with `docker inspect CONTAINER`: look at `NanoCpus`, `Memory`, `PidsLimit`, `CapDrop`, `ReadonlyRootfs` and `SecurityOpt` under `HostConfig`.
 
 A new container takes about 30 seconds to show `healthy` on Engine 24, because older engines wait a full interval before the first check. SSH is ready sooner.
+
+## Legacy firewall on older NAS kernels
+
+Optional host check from a trusted checkout on Linux with Python 3.6+ and native legacy tools:
+`sudo python3 -I -B scripts/preflight.py`. This creates a temporary network namespace, verifies separation, then validates and installs synthetic rules inside it. The namespace disappears on exit. This checks native kernel support only. The container suite separately tests real SSH traffic.
+
+For an nftables netlink startup failure, stop the existing project in its
+manager. Keep the dedicated private bridge, CA, published port and named
+volumes. Never run this backend with host or shared networking. It replaces
+the entire IPv4 and IPv6 filter tables in its network namespace.
+
+1. Set the image to the published v0.4.0 or newer release with its verified digest.
+2. Keep isolation enabled, the existing source allowlist, NET_ADMIN and SETPCAP.
+   Add `TOOLBOX_FIREWALL_BACKEND: "iptables-legacy"` under environment and
+   `NET_RAW` under cap_add for legacy control sockets. For multi-file Compose
+   append `-f compose.legacy.yaml` after `-f compose.isolated.yaml`.
+3. Recreate the service in the same project. Both legacy restore tools must
+   succeed before SSH starts. IPv6 drops all traffic. IPv4 permits only the
+   same loopback and gateway flows described below. Kernel support for both
+   filter tables and IPv4 conntrack is required. There is no automatic fallback.
+4. Look for `network isolation enabled (iptables-legacy)`. Verify both tables
+   with `docker exec CONTAINER iptables-legacy -nvL` and
+   `docker exec CONTAINER ip6tables-legacy -nvL`. Check the SSH daemon's
+   CapBnd in /proc/1/status is 00000000200400c1. Independent Docker root exec
+   processes retain startup capabilities including NET_RAW.
+5. Check gateway login, negative direct access, DNS and egress after recreation.
+   A gateway on another Docker bridge can arrive via NAT. Do not allow an
+   entire subnet or a shared proxy address to make a failed login work.
+   If unsupported, stop the project. Roll back the image and Compose together,
+   removing the legacy selector and NET_RAW together. Keep isolation enabled.
 
 ## Network isolation
 
@@ -32,11 +62,11 @@ Isolation is opt-in. Use the matching image and both Compose files from the same
 3. Run `docker compose -f compose.yaml -f compose.isolated.yaml up -d --build` for a local build. Include both files on subsequent updates.
 4. For a single-file NAS project, append `NET_ADMIN` and `SETPCAP` to the existing five entries in `cap_add`. Under the existing service environment set `TOOLBOX_NETWORK_ISOLATION: "true"` and `TOOLBOX_SSH_ALLOWED_SOURCES: "192.0.2.10/32"` with your actual gateway. Recreate through the project manager (Build on FygoOS), preserving the host key volume. For vendor ACL issues use `diagnostics:/diagnostics:ro` and declare `diagnostics:` beside `hostkeys:` under top-level volumes. Supply exports separately.
 
-Before starting SSH, the entrypoint installs an inet filter in one transaction, replacing only its own `toolbox_filter` table. It permits IPv4 SSH on 2222 from the configured sources, replies to those connections, and local traffic between 127.0.0.1 endpoints for health checks and local tools. It drops other IP traffic including IPv6, forwarding and Docker DNS at 127.0.0.11. Collect network diagnostics outside this container. SSH can still carry data in either direction.
+With the default nftables backend, the entrypoint installs an inet filter in one transaction, replacing only its own `toolbox_filter` table. It permits IPv4 SSH on 2222 from the configured sources, replies to those connections, and local traffic between 127.0.0.1 endpoints for health checks and local tools. It drops other IP traffic including IPv6, forwarding and Docker DNS at 127.0.0.11. Collect network diagnostics outside this container. SSH can still carry data in either direction.
 
 The entrypoint drops NET_ADMIN and SETPCAP from the bounding set and clears inheritable and ambient capabilities before executing sshd. Docker still grants startup capabilities to independent root exec processes, including health probes. Restrict Docker administration. Never mount its socket. A host administrator can change these rules. Health measures SSH readiness, not continuous firewall enforcement.
 
-Verify a fresh gateway login, a denied direct connection and blocked outbound traffic after each deployment. Check `docker exec CONTAINER nft list table inet toolbox_filter` for counters. The isolated deployment requires kernel nftables inet and connection tracking support. Engine version alone does not establish support on Synology or FygoOS. If setup fails, inspect startup logs from the NAS manager. Keep the service stopped until corrected. To revert in a trusted environment, restore the original Compose configuration and image together and recreate without deleting volumes.
+Verify a fresh gateway login, a denied direct connection and blocked outbound traffic after each deployment. Check `docker exec CONTAINER nft list table inet toolbox_filter` for counters. The default isolation backend requires kernel nftables inet and connection tracking support. Engine version alone does not establish support on Synology or FygoOS. If setup fails, inspect startup logs from the NAS manager. Keep the service stopped until corrected. To revert in a trusted environment, restore the original Compose configuration and image together and recreate without deleting volumes.
 
 ## SSH certificates
 

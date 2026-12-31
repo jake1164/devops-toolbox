@@ -9,7 +9,7 @@ RUN apt-get update \
     bash-completion tmux less nano vim-tiny tree file \
     ripgrep fd-find jq yq gawk lnav git python3 \
     curl rsync zip unzip \
-    dnsutils nftables iproute2 netcat-openbsd traceroute \
+    dnsutils nftables iptables iproute2 netcat-openbsd traceroute \
     htop procps lsof sysstat \
     sqlite3 postgresql-client mariadb-client \
  && ln -s /usr/bin/fdfind /usr/local/bin/fd \

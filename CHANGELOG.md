@@ -4,6 +4,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
+### Added
+
+- Explicit iptables-legacy isolation for private bridge deployments on older kernels. Requires NET_RAW during startup for legacy control sockets. SSH starts only after both filter tables are installed and drops NET_RAW alongside NET_ADMIN and SETPCAP. The default backend remains nftables.
+- The optional scripts/preflight.py checks native rule installation in a temporary namespace. The container suite now exercises both firewall backends. See docs/deployment.md for in-place upgrades and rollback.
+
 ## [0.3.1] - 2026-12-30
 
 ### Fixed
